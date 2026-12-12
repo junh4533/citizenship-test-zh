@@ -246,12 +246,19 @@
     speak(answerSpeech(q));
   });
 
+  $("readAns").addEventListener("click", () => speak(answerSpeech(deck[idx])));
+
   function record(correct) {
     stopSpeaking();
     if (correct) score++; else missed.push(deck[idx]);
     idx++;
     if (idx < deck.length) askQuestion(); else finish();
   }
+  $("missedList").addEventListener("click", (ev) => {
+    const no = ev.target.dataset && ev.target.dataset.no;
+    const q = no && QUESTIONS.find((x) => x.no === Number(no));
+    if (q) speak(answerSpeech(q));
+  });
   $("gotIt").addEventListener("click", () => record(true));
   $("missed").addEventListener("click", () => record(false));
 
@@ -267,7 +274,8 @@
       `<div class="qen">答对 ${PASS_MARK} 题即通过（共 ${EXAM_SIZE} 题）</div>`;
     $("missedList").innerHTML = missed.length
       ? "<h2>答错的题</h2>" + missed.map((q) =>
-          `<div class="card"><p class="qzh">${q.no}. ${esc(q.zh)}</p><div class="answers">${answersHtml(q)}</div></div>`).join("")
+          `<div class="card"><p class="qzh">${q.no}. ${esc(q.zh)}</p><div class="answers">${answersHtml(q)}` +
+          `<div class="acts"><button class="btn" data-no="${q.no}">🔊 听答案</button></div></div></div>`).join("")
       : "";
     $("retryMissed").hidden = missed.length === 0;
     speak(`你答对了${total}题中的${score}题。${msg}`);
