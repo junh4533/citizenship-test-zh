@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>公民考试练习</title>
+<meta name="theme-color" content="#1f3a5f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<section id="gate" class="gate">
+  <h1>公民考试练习</h1>
+  <p>请输入密码</p>
+  <form id="gateForm">
+    <input id="gatePw" type="password" autocomplete="current-password" aria-label="密码" autofocus>
+    <button type="submit" class="btn primary">进入</button>
+  </form>
+  <p id="gateErr" class="err" hidden>密码不对，请再试一次</p>
+</section>
+
+<div id="app" hidden>
+  <header class="top">
+    <h1>公民考试练习</h1>
+    <nav>
+      <button id="tabStudy" class="tab active">学习</button>
+      <button id="tabExam" class="tab">模拟考试</button>
+      <button id="lock" class="tab small" title="锁定">锁定</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Study -->
+    <section id="viewStudy">
+      <p class="note">65/20 特殊规定：只需学习这 20 题。考官会从中问 10 题，答对 6 题即通过。可以用中文回答。</p>
+      <div class="row">
+        <button id="toggleAll" class="btn">显示全部答案</button>
+      </div>
+      <p class="note small" id="officialsNote"></p>
+      <div id="cards"></div>
+    </section>
+
+    <!-- Exam -->
+    <section id="viewExam" hidden>
+      <div id="examStart">
+        <p class="note">从 20 题中随机抽 10 题。电脑会读出问题，请用中文大声回答，然后自己判断答对还是答错。答对 6 题即通过。</p>
+        <button id="startExam" class="btn primary big">开始考试</button>
+        <div id="history"></div>
+      </div>
+
+      <div id="examRun" hidden>
+        <div class="progress"><div id="bar"></div></div>
+        <p class="count"><span id="qNum"></span> · 答对 <span id="qScore"></span></p>
+        <div class="qbox">
+          <p id="qZh" class="qzh"></p>
+          <p id="qEn" class="qen"></p>
+          <button id="replay" class="btn">🔊 再听一遍</button>
+        </div>
+        <div id="micArea">
+          <button id="mic" class="btn primary big">🎤 点击回答</button>
+          <p id="heard" class="heard" aria-live="polite"></p>
+          <p id="micMsg" class="note small"></p>
+          <button id="reveal" class="btn">显示答案</button>
+        </div>
+        <div id="answerArea" hidden>
+          <div class="ans"><strong>正确答案</strong><div id="ansList"></div></div>
+          <div class="row two">
+            <button id="gotIt" class="btn good big">✓ 答对了</button>
+            <button id="missed" class="btn bad big">✗ 答错了</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="examResult" hidden>
+        <div id="verdict" class="verdict"></div>
+        <div id="missedList"></div>
+        <div class="row two">
+          <button id="retryMissed" class="btn big" hidden>重做答错的题</button>
+          <button id="again" class="btn primary big">再考一次</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="questions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
