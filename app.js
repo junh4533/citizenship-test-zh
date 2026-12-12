@@ -54,11 +54,14 @@
   if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
 
   function stopSpeaking() { if (synth) synth.cancel(); }
+  // Voices stumble on name dots ("乔治·华盛顿"), title marks and "J.D.", so drop them from what is spoken.
+  const spokenZh = (t) => t.replace(/[·•・《》“”"]/g, "").replace(/\./g, " ");
   const QUESTION_RATE = 0.85;
   const ANSWER_RATE = 0.65;
   function speak(text, done, rate = QUESTION_RATE, lang = "zh") {
     if (!synth) { if (done) done(); return; }
     synth.cancel();
+    if (lang !== "en") text = spokenZh(text);
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang === "en" ? "en-US" : "zh-CN";
     const v = lang === "en" ? enVoice : zhVoice;
