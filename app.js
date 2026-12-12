@@ -29,14 +29,6 @@
     if (ok) { store.set("unlocked", PASS_HASH); unlock(); }
     else { $("gatePw").select(); }
   });
-  $("lock").addEventListener("click", () => {
-    store.del("unlocked");
-    stopSpeaking();
-    $("app").hidden = true;
-    $("gate").hidden = false;
-    $("gatePw").value = "";
-    $("gatePw").focus();
-  });
   if (store.get("unlocked") === PASS_HASH) unlock();
 
   // ---------- speech ----------
@@ -110,6 +102,7 @@
     recog.start();
   }
   function stopListening() { if (recog) { try { recog.stop(); } catch { /* ignore */ } } }
+  function abortListening() { if (recog) { try { recog.abort(); } catch { /* ignore */ } } }
 
   // ---------- helpers ----------
   const answerSpeech = (q) => {
@@ -146,9 +139,6 @@
   $("tabExam").addEventListener("click", () => showTab("exam"));
 
   // ---------- study ----------
-  $("officialsNote").textContent =
-    `会变化的答案（议长、总统、副总统、州长）更新于 ${OFFICIALS.asOf}。考试时以面谈当天在任的官员为准。`;
-
   const cards = $("cards");
   QUESTIONS.forEach((q) => {
     const el = document.createElement("div");
@@ -157,7 +147,7 @@
       <div class="head">
         <span class="no">${q.no}</span>
         <div>
-          <p class="qzh">${esc(q.zh)}${q.dynamic ? '<span class="badge">答案会变</span>' : ""}</p>
+          <p class="qzh">${esc(q.zh)}${q.dynamic ? '<span class="badge">会变</span>' : ""}</p>
           <p class="qen">${esc(q.en)}</p>
         </div>
       </div>
@@ -181,14 +171,6 @@
       }
     });
     cards.appendChild(el);
-  });
-
-  let allShown = false;
-  $("toggleAll").addEventListener("click", () => {
-    allShown = !allShown;
-    cards.querySelectorAll(".answers").forEach((b) => (b.hidden = !allShown));
-    cards.querySelectorAll('[data-act="show"]').forEach((b) => (b.textContent = allShown ? "隐藏答案" : "显示答案"));
-    $("toggleAll").textContent = allShown ? "隐藏全部答案" : "显示全部答案";
   });
 
   // ---------- exam ----------
@@ -269,7 +251,8 @@
 
   function startAnswer(lang) {
     if (listeningLang === lang) { stopListening(); return; }
-    stopListening(); stopSpeaking();
+    const switching = listeningLang !== null;
+    abortListening(); stopSpeaking();
     resetMics();
     answerLang = lang; // the answer is read back in the language she used
     store.set("answerLang", lang);
@@ -280,6 +263,14 @@
     const b = $(MIC[lang].btn);
     b.classList.add("listening");
     b.textContent = MIC[lang].live;
+    // The previous recognition may still hold the microphone for a moment, so wait before starting the new one.
+    setTimeout(() => {
+      if (listeningLang !== lang) return; // tapped again or moved on during the wait
+      beginListening(lang, b);
+    }, switching ? 400 : 0);
+  }
+
+  function beginListening(lang, b) {
     listen(
       (t) => { heardText = t; $("heard").textContent = t; },
       () => {
@@ -289,10 +280,13 @@
         b.textContent = MIC[lang].again;
       },
       (err) => {
+        if (err === "aborted") return; // we cancelled it ourselves
         $("micMsg").textContent = err === "not-allowed" || err === "service-not-allowed"
           ? "没有麦克风权限。请在浏览器设置中允许使用麦克风。"
           : err === "no-speech" ? "没有听到声音，请再试一次。"
-          : "语音识别出错了，可以直接说出答案后点击“显示答案”。";
+          : err === "language-not-supported"
+          ? "这台设备不支持这种语言的语音识别。可以直接说出答案后点击“显示答案”。"
+          : `语音识别出错了（${err}）。可以直接说出答案后点击“显示答案”。`;
       }
     );
   }

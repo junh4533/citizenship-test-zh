@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>公民考试练习</title>
 <meta name="theme-color" content="#1f3a5f">
 <link rel="manifest" href="manifest.webmanifest">
@@ -24,29 +24,22 @@
 
 <div id="app" hidden>
   <header class="top">
-    <h1>公民考试练习</h1>
     <nav>
       <button id="tabStudy" class="tab active">学习</button>
       <button id="tabExam" class="tab">模拟考试</button>
-      <button id="lock" class="tab small" title="锁定">锁定</button>
     </nav>
   </header>
 
   <main>
     <!-- Study -->
     <section id="viewStudy">
-      <p class="note">65/20 特殊规定：只需学习这 20 题。考官会从中问 10 题，答对 6 题即通过。可以用中文回答。</p>
-      <div class="row">
-        <button id="toggleAll" class="btn">显示全部答案</button>
-      </div>
-      <p class="note small" id="officialsNote"></p>
       <div id="cards"></div>
     </section>
 
     <!-- Exam -->
     <section id="viewExam" hidden>
       <div id="examStart">
-        <p class="note">从 20 题中随机抽 10 题。电脑会读出问题，可以点“用中文回答”或“Answer in English”大声回答，然后自己判断答对还是答错。答对 6 题即通过。</p>
+        <p class="note">随机 10 题，答对 6 题即通过。</p>
         <button id="startExam" class="btn primary big">开始考试</button>
         <div id="history"></div>
       </div>
