@@ -80,6 +80,19 @@
   // Language she answers in during the exam: "zh" or "en".
   let answerLang = store.get("answerLang") === "en" ? "en" : "zh";
 
+  // Read a question in Chinese, then in English. The English utterance queues behind the Chinese one,
+  // and the next speak() or stopSpeaking() cancels both.
+  function speakQuestion(q) {
+    speak(q.zh);
+    if (!synth) return;
+    const u = new SpeechSynthesisUtterance(q.en);
+    u.lang = "en-US";
+    if (enVoice) u.voice = enVoice;
+    u.rate = QUESTION_RATE;
+    u.pitch = 1.1;
+    synth.speak(u);
+  }
+
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recog = null;
   function listen(onText, onEnd, onError) {
@@ -110,19 +123,6 @@
   // Reads an answer in the language she is answering in during the exam.
   const speakExamAnswer = (q) =>
     answerLang === "en" ? speak(answerSpeechEn(q), null, ANSWER_RATE, "en") : speak(answerSpeech(q), null, ANSWER_RATE);
-
-  function setAnswerLang(lang) {
-    answerLang = lang;
-    store.set("answerLang", lang);
-    $("langZh").classList.toggle("active", lang === "zh");
-    $("langEn").classList.toggle("active", lang === "en");
-    $("langZh").setAttribute("aria-pressed", lang === "zh");
-    $("langEn").setAttribute("aria-pressed", lang === "en");
-    stopListening();
-  }
-  $("langZh").addEventListener("click", () => setAnswerLang("zh"));
-  $("langEn").addEventListener("click", () => setAnswerLang("en"));
-  setAnswerLang(answerLang);
 
   function answersHtml(q) {
     const lis = q.azh.map((z, i) => `<li>${esc(z)}<span class="en">${esc(q.aen[i] || "")}</span></li>`).join("");
@@ -173,7 +173,7 @@
       const act = ev.target.dataset && ev.target.dataset.act;
       if (!act) return;
       const box = el.querySelector(".answers");
-      if (act === "q") speak(q.zh);
+      if (act === "q") speakQuestion(q);
       if (act === "a") speak(answerSpeech(q), null, ANSWER_RATE);
       if (act === "show") {
         box.hidden = !box.hidden;
@@ -246,36 +246,58 @@
     $("micMsg").textContent = "";
     $("answerArea").hidden = true;
     $("micArea").hidden = false;
-    const mic = $("mic");
-    mic.hidden = !Recognition;
-    mic.textContent = "🎤 点击回答";
-    mic.classList.remove("listening");
+    $("micRow").hidden = !Recognition;
+    resetMics();
     $("reveal").textContent = Recognition ? "我说完了，显示答案" : "显示答案";
     speak(q.zh);
   }
-  $("replay").addEventListener("click", () => speak(deck[idx].zh));
+  $("replay").addEventListener("click", () => speakQuestion(deck[idx]));
 
-  $("mic").addEventListener("click", () => {
-    const mic = $("mic");
-    if (mic.classList.contains("listening")) { stopListening(); return; }
-    stopSpeaking();
+  const MIC = {
+    zh: { btn: "micZh", idle: "🎤 用中文回答", again: "🎤 再说一次（中文）", live: "🎤 正在听…… 点击停止" },
+    en: { btn: "micEn", idle: "🎤 Answer in English", again: "🎤 Try again (English)", live: "🎤 Listening… tap to stop" },
+  };
+  let listeningLang = null;
+  function resetMics() {
+    listeningLang = null;
+    for (const l of ["zh", "en"]) {
+      const b = $(MIC[l].btn);
+      b.classList.remove("listening");
+      b.textContent = MIC[l].idle;
+    }
+  }
+
+  function startAnswer(lang) {
+    if (listeningLang === lang) { stopListening(); return; }
+    stopListening(); stopSpeaking();
+    resetMics();
+    answerLang = lang; // the answer is read back in the language she used
+    store.set("answerLang", lang);
     heardText = "";
     $("heard").textContent = "";
     $("micMsg").textContent = "";
-    mic.classList.add("listening");
-    mic.textContent = "🎤 正在听……（说完请点击停止）";
+    listeningLang = lang;
+    const b = $(MIC[lang].btn);
+    b.classList.add("listening");
+    b.textContent = MIC[lang].live;
     listen(
       (t) => { heardText = t; $("heard").textContent = t; },
-      () => { mic.classList.remove("listening"); mic.textContent = "🎤 再说一次"; },
+      () => {
+        if (listeningLang !== lang) return; // another button took over
+        listeningLang = null;
+        b.classList.remove("listening");
+        b.textContent = MIC[lang].again;
+      },
       (err) => {
-        const msg = err === "not-allowed" || err === "service-not-allowed"
+        $("micMsg").textContent = err === "not-allowed" || err === "service-not-allowed"
           ? "没有麦克风权限。请在浏览器设置中允许使用麦克风。"
           : err === "no-speech" ? "没有听到声音，请再试一次。"
           : "语音识别出错了，可以直接说出答案后点击“显示答案”。";
-        $("micMsg").textContent = msg;
       }
     );
-  });
+  }
+  $("micZh").addEventListener("click", () => startAnswer("zh"));
+  $("micEn").addEventListener("click", () => startAnswer("en"));
 
   $("reveal").addEventListener("click", () => {
     stopListening(); stopSpeaking();
