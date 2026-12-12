@@ -42,30 +42,49 @@
   // ---------- speech ----------
   const synth = window.speechSynthesis;
   let zhVoice = null;
+  let enVoice = null;
   function pickVoice() {
     if (!synth) return;
     const voices = synth.getVoices();
-    zhVoice = voices.find((v) => /zh[-_]CN/i.test(v.lang)) || voices.find((v) => /^zh/i.test(v.lang)) || null;
+    const zh = voices.filter((v) => /^zh/i.test(v.lang));
+    const cn = zh.filter((v) => /zh[-_]CN/i.test(v.lang));
+    // The API has no gender field, so prefer known female voices and skip known male ones.
+    const female = /ting-?ting|tian-?tian|xiaoxiao|xiaoyi|xiaohan|huihui|yaoyao|google.*(普通话|mandarin|chinese)|female|女/i;
+    const male = /kangkang|yunxi|yunyang|yunjian|male(?!.*female)|男/i;
+    zhVoice = cn.find((v) => female.test(v.name)) || zh.find((v) => female.test(v.name))
+      || cn.find((v) => !male.test(v.name)) || zh.find((v) => !male.test(v.name)) || null;
+
+    const en = voices.filter((v) => /^en[-_]US/i.test(v.lang));
+    const enFemale = /samantha|ava|allison|susan|zira|aria|jenny|google us english|female/i;
+    const enMale = /alex|fred|daniel|david|mark|guy|male(?!.*female)/i;
+    enVoice = en.find((v) => enFemale.test(v.name)) || en.find((v) => !enMale.test(v.name)) || null;
   }
   if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
 
   function stopSpeaking() { if (synth) synth.cancel(); }
-  function speak(text, done) {
+  const QUESTION_RATE = 0.85;
+  const ANSWER_RATE = 0.65;
+  function speak(text, done, rate = QUESTION_RATE, lang = "zh") {
     if (!synth) { if (done) done(); return; }
     synth.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "zh-CN";
-    if (zhVoice) u.voice = zhVoice;
-    u.rate = 0.85;
+    u.lang = lang === "en" ? "en-US" : "zh-CN";
+    const v = lang === "en" ? enVoice : zhVoice;
+    if (v) u.voice = v;
+    u.rate = rate;
+    u.pitch = 1.1;
     if (done) { u.onend = done; u.onerror = done; }
     synth.speak(u);
   }
+
+  // Language she answers in during the exam: "zh" or "en".
+  let answerLang = store.get("answerLang") === "en" ? "en" : "zh";
 
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recog = null;
   function listen(onText, onEnd, onError) {
     recog = new Recognition();
-    recog.lang = "zh-CN";
+    recog.lang = answerLang === "en" ? "en-US" : "zh-CN";
     recog.interimResults = true;
     recog.continuous = false;
     recog.onresult = (ev) => {
@@ -84,6 +103,27 @@
     const list = q.azh.map((a) => a.replace(/（.*?）/g, ""));
     return q.needs ? `任意说出${q.needs}个，例如：${list.slice(0, q.needs).join("，")}` : list.join("。或者，");
   };
+  const answerSpeechEn = (q) => {
+    const list = q.aen.map((a) => a.replace(/\(.*?\)/g, "").trim());
+    return q.needs ? `Say any ${q.needs}. For example: ${list.slice(0, q.needs).join(", ")}` : list.join(". Or, ");
+  };
+  // Reads an answer in the language she is answering in during the exam.
+  const speakExamAnswer = (q) =>
+    answerLang === "en" ? speak(answerSpeechEn(q), null, ANSWER_RATE, "en") : speak(answerSpeech(q), null, ANSWER_RATE);
+
+  function setAnswerLang(lang) {
+    answerLang = lang;
+    store.set("answerLang", lang);
+    $("langZh").classList.toggle("active", lang === "zh");
+    $("langEn").classList.toggle("active", lang === "en");
+    $("langZh").setAttribute("aria-pressed", lang === "zh");
+    $("langEn").setAttribute("aria-pressed", lang === "en");
+    stopListening();
+  }
+  $("langZh").addEventListener("click", () => setAnswerLang("zh"));
+  $("langEn").addEventListener("click", () => setAnswerLang("en"));
+  setAnswerLang(answerLang);
+
   function answersHtml(q) {
     const lis = q.azh.map((z, i) => `<li>${esc(z)}<span class="en">${esc(q.aen[i] || "")}</span></li>`).join("");
     const extra = q.needs ? `<div class="en">任意说出 ${q.needs} 个 / Any ${q.needs}</div>` : "";
@@ -134,7 +174,7 @@
       if (!act) return;
       const box = el.querySelector(".answers");
       if (act === "q") speak(q.zh);
-      if (act === "a") speak(answerSpeech(q));
+      if (act === "a") speak(answerSpeech(q), null, ANSWER_RATE);
       if (act === "show") {
         box.hidden = !box.hidden;
         ev.target.textContent = box.hidden ? "显示答案" : "隐藏答案";
@@ -243,10 +283,10 @@
     $("ansList").innerHTML = answersHtml(q);
     $("micArea").hidden = true;
     $("answerArea").hidden = false;
-    speak(answerSpeech(q));
+    speakExamAnswer(q);
   });
 
-  $("readAns").addEventListener("click", () => speak(answerSpeech(deck[idx])));
+  $("readAns").addEventListener("click", () => speakExamAnswer(deck[idx]));
 
   function record(correct) {
     stopSpeaking();
@@ -257,7 +297,7 @@
   $("missedList").addEventListener("click", (ev) => {
     const no = ev.target.dataset && ev.target.dataset.no;
     const q = no && QUESTIONS.find((x) => x.no === Number(no));
-    if (q) speak(answerSpeech(q));
+    if (q) speakExamAnswer(q);
   });
   $("gotIt").addEventListener("click", () => record(true));
   $("missed").addEventListener("click", () => record(false));
