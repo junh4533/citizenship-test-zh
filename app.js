@@ -53,23 +53,45 @@
   }
   if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
 
-  function stopSpeaking() { if (synth) synth.cancel(); }
+  let lastCancel = 0; // time of the last cancel(), to avoid starting speech right on top of it
+  function stopSpeaking() { speakToken++; if (synth) { synth.cancel(); lastCancel = Date.now(); } }
   // Voices stumble on name dots ("乔治·华盛顿"), title marks and "J.D.", so drop them from what is spoken.
   const spokenZh = (t) => t.replace(/[·•・《》“”"]/g, "").replace(/\./g, " ");
   const QUESTION_RATE = 0.85;
   const ANSWER_RATE = 0.65;
-  function speak(text, done, rate = QUESTION_RATE, lang = "zh") {
-    if (!synth) { if (done) done(); return; }
-    synth.cancel();
-    if (lang !== "en") text = spokenZh(text);
-    const u = new SpeechSynthesisUtterance(text);
+  function makeUtterance(text, rate, lang) {
+    const u = new SpeechSynthesisUtterance(lang === "en" ? text : spokenZh(text));
     u.lang = lang === "en" ? "en-US" : "zh-CN";
     const v = lang === "en" ? enVoice : zhVoice;
     if (v) u.voice = v;
     u.rate = rate;
     u.pitch = 1.1;
+    return u;
+  }
+
+  // Plays utterances in order, replacing whatever is playing. Browsers can silently drop speech that starts
+  // right after cancel(), so when something is playing we cancel first and start a moment later.
+  let speakToken = 0;
+  function play(utterances) {
+    const token = ++speakToken;
+    const go = () => {
+      if (token !== speakToken) return; // a newer request replaced this one
+      synth.resume();
+      utterances.forEach((u) => synth.speak(u));
+    };
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      lastCancel = Date.now();
+    }
+    const wait = 80 - (Date.now() - lastCancel);
+    if (wait > 0) setTimeout(go, wait); else go();
+  }
+
+  function speak(text, done, rate = QUESTION_RATE, lang = "zh") {
+    if (!synth) { if (done) done(); return; }
+    const u = makeUtterance(text, rate, lang);
     if (done) { u.onend = done; u.onerror = done; }
-    synth.speak(u);
+    play([u]);
   }
 
   // Language she answers in during the exam: "zh" or "en".
@@ -78,14 +100,8 @@
   // Read a question in Chinese, then in English. The English utterance queues behind the Chinese one,
   // and the next speak() or stopSpeaking() cancels both.
   function speakQuestion(q) {
-    speak(q.zh);
     if (!synth) return;
-    const u = new SpeechSynthesisUtterance(q.en);
-    u.lang = "en-US";
-    if (enVoice) u.voice = enVoice;
-    u.rate = QUESTION_RATE;
-    u.pitch = 1.1;
-    synth.speak(u);
+    play([makeUtterance(q.zh, QUESTION_RATE, "zh"), makeUtterance(q.en, QUESTION_RATE, "en")]);
   }
 
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
